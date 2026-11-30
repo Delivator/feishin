@@ -25,8 +25,7 @@ export type PublicSession = {
 };
 
 type LobbyMessage =
-    | { session: null | PublicSession; t: 'announce' }
-    | { sessions: PublicSession[]; t: 'list' };
+    { session: null | PublicSession; t: 'announce' } | { sessions: PublicSession[]; t: 'list' };
 
 type Reason = 'browse' | 'publish';
 

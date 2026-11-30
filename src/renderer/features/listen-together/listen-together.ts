@@ -3,11 +3,11 @@ import { createWithEqualityFn } from 'zustand/traditional';
 
 import i18n from '/@/i18n/i18n';
 import { api } from '/@/renderer/api';
+import { eventEmitter } from '/@/renderer/events/event-emitter';
 import {
     subscribeCurrentTrack,
     subscribePlayerQueue,
     subscribePlayerRepeat,
-    subscribePlayerSeekToTimestamp,
     subscribePlayerShuffle,
     subscribePlayerStatus,
     useAuthStore,
@@ -525,8 +525,9 @@ const startSync = () => {
         subscribePlayerShuffle(scheduleQueueSend),
         subscribeCurrentTrack(sendState),
         subscribePlayerStatus(sendState),
-        subscribePlayerSeekToTimestamp(sendState),
+        () => eventEmitter.off('PLAYER_SEEK_TO_TIMESTAMP', sendState),
     ];
+    eventEmitter.on('PLAYER_SEEK_TO_TIMESTAMP', sendState);
 };
 
 export const createPeer = (id?: string) =>
