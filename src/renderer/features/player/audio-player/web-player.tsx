@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { playerHandoff } from './engine/player-handoff';
 
 import { eventEmitter } from '/@/renderer/events/event-emitter';
+import { useSmartFade } from '/@/renderer/features/audiomuse/smart-fade/use-smart-fade';
 import {
     WebPlayerEngine,
     WebPlayerEngineHandle,
@@ -33,6 +34,8 @@ import { CrossfadeStyle, PlayerRepeat, PlayerStatus, PlayerStyle } from '/@/shar
 
 const PLAY_PAUSE_FADE_DURATION = 300;
 const PLAY_PAUSE_FADE_INTERVAL = 10;
+// AudioMuse-AI's advice when a smart fade cannot be planned: a plain 10 s crossfade.
+const SMART_FADE_FALLBACK_SECONDS = 10;
 
 export function WebPlayer() {
     const playerRef = useRef<null | WebPlayerEngineHandle>(null);
@@ -61,6 +64,27 @@ export function WebPlayer() {
     });
     const [isTransitioning, setIsTransitioning] = useState<boolean | string>(false);
     const fadeIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
+    const handoverRef = useRef<(slot: 1 | 2) => void>(() => {});
+    const getElement = useCallback(
+        (slot: 1 | 2) =>
+            ((slot === 1
+                ? playerRef.current?.player1()
+                : playerRef.current?.player2()
+            )?.ref?.getInternalPlayer() as HTMLMediaElement | null | undefined) ?? null,
+        [],
+    );
+    const smartFade = useSmartFade({
+        current: num === 1 ? player1 : player2,
+        enabled: transitionType === PlayerStyle.SMART_FADE,
+        getElement,
+        next: num === 1 ? player2 : player1,
+        num,
+        onHandover: (slot) => handoverRef.current(slot),
+        preservePitch,
+        speed,
+        webAudio,
+    });
 
     const [player1Source, setPlayer1Source] = useState<MediaElementAudioSourceNode | null>(null);
     const [player2Source, setPlayer2Source] = useState<MediaElementAudioSourceNode | null>(null);
@@ -179,6 +203,23 @@ export function WebPlayer() {
                         setIsTransitioning,
                     });
                     break;
+                case PlayerStyle.SMART_FADE:
+                    if (!isTransitioning && smartFade.onProgress(1, e.playedSeconds)) break;
+                    crossfadeHandler({
+                        crossfadeDuration: SMART_FADE_FALLBACK_SECONDS,
+                        crossfadeStyle: CrossfadeStyle.EQUAL_POWER,
+                        currentPlayer: playerRef.current.player1(),
+                        currentPlayerNum: num,
+                        currentTime: e.playedSeconds,
+                        duration: getDuration(playerRef.current.player1().ref),
+                        hasNextSong: Boolean(player2),
+                        isTransitioning,
+                        nextPlayer: playerRef.current.player2(),
+                        playerNum: 1,
+                        setIsTransitioning,
+                        volume,
+                    });
+                    break;
             }
         },
         [
@@ -190,6 +231,7 @@ export function WebPlayer() {
             player2,
             repeat,
             setTimestamp,
+            smartFade,
             transitionType,
             volume,
         ],
@@ -242,6 +284,23 @@ export function WebPlayer() {
                         setIsTransitioning,
                     });
                     break;
+                case PlayerStyle.SMART_FADE:
+                    if (!isTransitioning && smartFade.onProgress(2, e.playedSeconds)) break;
+                    crossfadeHandler({
+                        crossfadeDuration: SMART_FADE_FALLBACK_SECONDS,
+                        crossfadeStyle: CrossfadeStyle.EQUAL_POWER,
+                        currentPlayer: playerRef.current.player2(),
+                        currentPlayerNum: num,
+                        currentTime: e.playedSeconds,
+                        duration: getDuration(playerRef.current.player2().ref),
+                        hasNextSong: Boolean(player1),
+                        isTransitioning,
+                        nextPlayer: playerRef.current.player1(),
+                        playerNum: 2,
+                        setIsTransitioning,
+                        volume,
+                    });
+                    break;
             }
         },
         [
@@ -253,6 +312,7 @@ export function WebPlayer() {
             player1,
             repeat,
             setTimestamp,
+            smartFade,
             transitionType,
             volume,
         ],
@@ -297,11 +357,14 @@ export function WebPlayer() {
         }
     }, [mediaAutoNext, volume]);
 
+    handoverRef.current = (slot) => (slot === 1 ? handleOnEndedPlayer1() : handleOnEndedPlayer2());
+
     const player = usePlayer();
 
     usePlayerEvents(
         {
             onCurrentSongChange: () => {
+                smartFade.cancel();
                 setIsTransitioning(false);
             },
             onPlayerQueueChange: () => {
@@ -310,6 +373,7 @@ export function WebPlayer() {
                 }
             },
             onPlayerSeekToTimestamp: (properties) => {
+                smartFade.cancel();
                 setIsTransitioning(false);
 
                 const timestamp = properties.timestamp;
@@ -345,6 +409,7 @@ export function WebPlayer() {
                 setIsTransitioning(false);
 
                 const status = properties.status;
+                if (status !== PlayerStatus.PLAYING) smartFade.cancel();
 
                 // Reset crossfade transition if paused/stopped during a crossfade transition
                 if (
@@ -387,7 +452,7 @@ export function WebPlayer() {
                 player.mediaStop();
             },
         },
-        [volume, num, isTransitioning, transitionType, audioFadeOnStatusChange],
+        [volume, num, isTransitioning, transitionType, audioFadeOnStatusChange, smartFade],
     );
 
     // Cleanup fade interval on unmount
@@ -419,7 +484,8 @@ export function WebPlayer() {
 
             if (
                 transitionType === PlayerStyle.CROSSFADE ||
-                transitionType === PlayerStyle.GAPLESS
+                transitionType === PlayerStyle.GAPLESS ||
+                transitionType === PlayerStyle.SMART_FADE
             ) {
                 setTimestamp(currentTime);
             }
@@ -560,11 +626,11 @@ export function WebPlayer() {
             if (internal) {
                 const { context, gains } = webAudio;
                 const source = context.createMediaElementSource(internal);
-                source.connect(gains[0]);
+                source.connect(smartFade.input(1) ?? gains[0]);
                 setPlayer1Source(source);
             }
         },
-        [applyPendingSeekIfNeeded, player1Source, player1Url, webAudio],
+        [applyPendingSeekIfNeeded, player1Source, player1Url, smartFade, webAudio],
     );
 
     const handlePlayer2Start = useCallback(
@@ -581,11 +647,11 @@ export function WebPlayer() {
             if (internal) {
                 const { context, gains } = webAudio;
                 const source = context.createMediaElementSource(internal);
-                source.connect(gains[1]);
+                source.connect(smartFade.input(2) ?? gains[1]);
                 setPlayer2Source(source);
             }
         },
-        [applyPendingSeekIfNeeded, player2Source, player2Url, webAudio],
+        [applyPendingSeekIfNeeded, player2Source, player2Url, smartFade, webAudio],
     );
 
     const handleOnErrorPause = useCallback(() => {

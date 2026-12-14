@@ -707,9 +707,31 @@ const PlayerFilterSchema = z.object({
     ]),
 });
 
+export const AUDIOMUSE_BRIDGE_SENSITIVITY = {
+    BALANCED: 'balanced',
+    RELAXED: 'relaxed',
+    STRICT: 'strict',
+} as const;
+
+export type AudioMuseBridgeSensitivity =
+    (typeof AUDIOMUSE_BRIDGE_SENSITIVITY)[keyof typeof AUDIOMUSE_BRIDGE_SENSITIVITY];
+
+const AudioMuseSettingsSchema = z.object({
+    bridge: z.object({
+        enabled: z.boolean(),
+        maxSongsLast: z.number(),
+        maxSongsNext: z.number(),
+        sensitivity: z.enum(['relaxed', 'balanced', 'strict']),
+    }),
+    smartFade: z.object({
+        maxIntroSkip: z.number(),
+    }),
+});
+
 const PlaybackSettingsSchema = z.object({
     audioDeviceId: z.string().nullable().optional(),
     audioFadeOnStatusChange: z.boolean(),
+    audiomuse: AudioMuseSettingsSchema,
     compressor: CompressorSettingsSchema,
     equalizer: EqSettingsSchema,
     filters: z.array(PlayerFilterSchema),
@@ -2078,6 +2100,17 @@ const initialState: SettingsState = {
     playback: {
         audioDeviceId: undefined,
         audioFadeOnStatusChange: true,
+        audiomuse: {
+            bridge: {
+                enabled: true,
+                maxSongsLast: 4,
+                maxSongsNext: 2,
+                sensitivity: AUDIOMUSE_BRIDGE_SENSITIVITY.BALANCED,
+            },
+            smartFade: {
+                maxIntroSkip: 15,
+            },
+        },
         compressor: {
             attack: 20,
             enabled: false,
@@ -2944,6 +2977,9 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
 export const useSettingsStoreActions = () => useSettingsStore((state) => state.actions);
 
 export const usePlaybackSettings = () => useSettingsStore((state) => state.playback, shallow);
+
+export const useAudioMuseSettings = () =>
+    useSettingsStore((state) => state.playback.audiomuse, shallow);
 
 export const useTableSettings = (type: ItemListKey) =>
     useSettingsStore((state) => state.lists[type as keyof typeof state.lists]);

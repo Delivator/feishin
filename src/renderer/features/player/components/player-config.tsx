@@ -3,6 +3,7 @@ import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { eventEmitter } from '/@/renderer/events/event-emitter';
+import { useAudioMuseInfo } from '/@/renderer/features/audiomuse/api/use-audiomuse-info';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import {
     getDefaultAudioDevice,
@@ -340,6 +341,10 @@ const TransitionTypeConfig = () => {
     const playbackSettings = usePlaybackSettings();
     const { transitionType } = usePlayerProperties();
     const { setTransitionType } = usePlayerActions();
+    const audioMuse = useAudioMuseInfo();
+    const hasSmartFade = Boolean(
+        audioMuse?.AvailableEndpoints.includes('GET /AudioMuseAI/recording_search/transition'),
+    );
 
     return (
         <SegmentedControl
@@ -356,6 +361,16 @@ const TransitionTypeConfig = () => {
                     }),
                     value: PlayerStyle.CROSSFADE,
                 },
+                ...(hasSmartFade || transitionType === PlayerStyle.SMART_FADE
+                    ? [
+                          {
+                              label: t('setting.playbackStyle', {
+                                  context: 'optionSmartFade',
+                              }),
+                              value: PlayerStyle.SMART_FADE,
+                          },
+                      ]
+                    : []),
             ]}
             disabled={playbackSettings.type !== PlayerType.WEB || status === PlayerStatus.PLAYING}
             onChange={(value) => setTransitionType(value as PlayerStyle)}

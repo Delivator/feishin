@@ -155,6 +155,7 @@ export enum PlayerStatus {
 export enum PlayerStyle {
     CROSSFADE = 'crossfade',
     GAPLESS = 'gapless',
+    SMART_FADE = 'smartFade',
 }
 
 export enum PlayerType {

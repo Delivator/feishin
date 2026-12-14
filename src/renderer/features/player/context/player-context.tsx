@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { queryKeys } from '/@/renderer/api/query-keys';
 import { albumQueries } from '/@/renderer/features/albums/api/album-api';
 import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
+import { bridgeAddedSong, snapshotQueue } from '/@/renderer/features/audiomuse/bridge';
 import {
     filterSongsByPlayerFilters,
     getAlbumArtistSongsById,
@@ -181,6 +182,28 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
     const { t } = useTranslation();
     const queryClient = useQueryClient();
     const storeActions = usePlayerActions();
+
+    // Adds by play type, then lets AudioMuse-AI bridge a single queued song if it
+    // sounds too different from the song before it.
+    const addToQueueByTypeWithBridge = useCallback(
+        (songs: Song[], type: Play, playSongId?: string) => {
+            const before = snapshotQueue();
+            storeActions.addToQueueByType(songs, type, playSongId);
+            if (songs.length !== 1) return;
+            const song = songs[0];
+            void bridgeAddedSong({
+                before,
+                fetchSongs: (ids) =>
+                    fetchSongsByItemType(queryClient, song._serverId, {
+                        id: ids,
+                        itemType: LibraryItem.SONG,
+                    }),
+                song,
+                type,
+            });
+        },
+        [queryClient, storeActions],
+    );
     const settingsActions = useSettingsStoreActions();
     const timeoutIds = useRef<null | Record<string, ReturnType<typeof setTimeout>>>({});
 
@@ -312,7 +335,7 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
                         type,
                     });
 
-                    storeActions.addToQueueByType(filteredData, type as Play, playSongId);
+                    addToQueueByTypeWithBridge(filteredData, type as Play, playSongId);
                 }
             };
 
@@ -322,7 +345,7 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
                 addToQueue();
             }
         },
-        [confirmQueueChange, storeActions],
+        [addToQueueByTypeWithBridge, confirmQueueChange, storeActions],
     );
 
     const addToQueueByFetch = useCallback(
@@ -420,7 +443,7 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
                             type.pinAboveUpNext,
                         );
                     } else {
-                        storeActions.addToQueueByType(filteredSongs, type as Play);
+                        addToQueueByTypeWithBridge(filteredSongs, type as Play);
                     }
                 };
 
@@ -446,7 +469,7 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
                 });
             }
         },
-        [confirmQueueChange, queryClient, storeActions, t],
+        [addToQueueByTypeWithBridge, confirmQueueChange, queryClient, storeActions, t],
     );
 
     const addToQueueByListQuery = useCallback(
