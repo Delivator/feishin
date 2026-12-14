@@ -3,6 +3,7 @@ import { lazy, memo, Suspense, useMemo } from 'react';
 import { shallow } from 'zustand/shallow';
 
 import { AudioSettings } from '/@/renderer/features/settings/components/playback/audio-settings';
+import { AudioMuseSettings } from '/@/renderer/features/settings/components/playback/audiomuse-settings';
 import { AutoDJSettings } from '/@/renderer/features/settings/components/playback/auto-dj-settings';
 import { EqSettings } from '/@/renderer/features/settings/components/playback/eq-settings';
 import { PlayerFilterSettings } from '/@/renderer/features/settings/components/playback/player-filter-settings';
@@ -45,6 +46,7 @@ export const PlaybackTab = memo(() => {
             <PlayerFilterSettings />
             <Divider />
             <AutoDJSettings />
+            <AudioMuseSettings />
         </Stack>
     );
 });
