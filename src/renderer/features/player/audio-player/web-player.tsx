@@ -8,6 +8,7 @@ import { playerHandoff } from './engine/player-handoff';
 
 import { eventEmitter } from '/@/renderer/events/event-emitter';
 import { useSmartFade } from '/@/renderer/features/audiomuse/smart-fade/use-smart-fade';
+import { useListenTogetherStore } from '/@/renderer/features/listen-together/listen-together';
 import {
     WebPlayerEngine,
     WebPlayerEngineHandle,
@@ -65,6 +66,8 @@ export function WebPlayer() {
     const [isTransitioning, setIsTransitioning] = useState<boolean | string>(false);
     const fadeIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
+    // Smart fade skips intros and changes timing, which fights the session's position sync.
+    const inListenTogether = useListenTogetherStore((state) => state.role !== null);
     const handoverRef = useRef<(slot: 1 | 2) => void>(() => {});
     const getElement = useCallback(
         (slot: 1 | 2) =>
@@ -76,7 +79,7 @@ export function WebPlayer() {
     );
     const smartFade = useSmartFade({
         current: num === 1 ? player1 : player2,
-        enabled: transitionType === PlayerStyle.SMART_FADE,
+        enabled: transitionType === PlayerStyle.SMART_FADE && !inListenTogether,
         getElement,
         next: num === 1 ? player2 : player1,
         num,
